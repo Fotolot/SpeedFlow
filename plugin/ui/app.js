@@ -6,6 +6,7 @@
   const $ = (id) => document.getElementById(id);
 
   const KNOBS = { fast: 1, slow: 1, smooth: 1 };
+  const GROUPS = { all: 'Wszystkie', base: 'Podstawowe', slow: 'Zwolnienia', push: 'Zrywy', beat: 'Rytm', back: 'Wstecz', user: 'Moje' };
   const NOTES = {
     off: 'Najszybszy podgląd. Zwolnienia mogą skakać.',
     blend: 'Nakłada sąsiednie klatki na siebie.',
@@ -17,7 +18,8 @@
   let applied = false; // klip ma już rampę: zmiany idą na żywo
   let undo = [];
   // anchors to kształt przed suwakami; na wykresie i w klipie jest wynik reshape().
-  let cur = { preset: 'linear', name: 'Linear', anchors: C.linear(), ...KNOBS, blur: 0, mode: 'flow' };
+  let cur = { preset: 'linear', name: 'Linear', anchors: C.linear(), ...KNOBS, blur: 0, mode: 'flow', align: false };
+  let group = 'all';
 
   const copy = (v) => JSON.parse(JSON.stringify(v));
   const shape = () => C.reshape(cur.anchors, cur);
@@ -61,18 +63,18 @@
     return res.result;
   }
 
+  const send = (clip, { preset, name, anchors, fast, slow, smooth, blur, mode, align }) => call(api.applyRamp({
+    mediaId: clip.id,
+    samples: C.sample(C.reshape(anchors, { fast, slow, smooth })),
+    mode,
+    blur: blur / 100,
+    state: { v: 1, preset, name, anchors, fast, slow, smooth, blur, mode, align },
+  }));
+
   async function push() {
     if (!media) return false;
-    const target = media.id;
-    const { preset, name, anchors, fast, slow, smooth, blur, mode } = cur;
     try {
-      await call(api.applyRamp({
-        mediaId: target,
-        samples: C.sample(shape()),
-        mode,
-        blur: blur / 100,
-        state: { v: 1, preset, name, anchors, fast, slow, smooth, blur, mode },
-      }));
+      await send(media, cur);
       return true;
     } catch (e) {
       message(e.message, true);
@@ -84,11 +86,19 @@
   }
 
   // Beat Pulse liczy uderzenia z długości klipu i tempa muzyki.
-  function beats() {
-    if (!media || !media.fps) return 4;
-    return ((media.end - media.start) / media.fps) * (prefs.bpm / 60);
+  function beats(clip) {
+    if (!clip || !clip.fps) return 4;
+    return ((clip.end - clip.start) / clip.fps) * (prefs.bpm / 60);
   }
-  const presetAnchors = (p) => (p.id === 'beat-pulse' ? C.beatPulse(beats()) : C.clone(p.anchors));
+  const markersOf = (clip) => (clip && clip.markers && clip.end - clip.start > 1
+    ? C.usableMarkers(clip.markers.map((f) => (f - clip.start) / (clip.end - 1 - clip.start))) : []);
+  // Kształt stylu dla konkretnego klipu: tempo i markery zależą od klipu.
+  function presetAnchors(p, clip, align) {
+    if (align && C.canAlign(p) && markersOf(clip).length) return C.alignTo(p, markersOf(clip));
+    return p.id === 'beat-pulse' ? C.beatPulse(beats(clip)) : C.clone(p.anchors);
+  }
+  // Styl zależny od klipu trzeba policzyć od nowa dla każdego klipu.
+  const perClip = (c) => (byId(c.preset) && (c.align || c.preset === 'beat-pulse') ? byId(c.preset) : null);
 
   const num = (v) => `×${v.toFixed(1).replace('.', ',')}`;
   function render({ graph: redraw = true } = {}) {
@@ -104,7 +114,12 @@
     $('slowOut').textContent = num(cur.slow);
     $('smoothOut').textContent = `${Math.round(cur.smooth * 100)}%`;
     $('blurOut').textContent = `${cur.blur}%`;
-    $('bpmRow').hidden = cur.preset !== 'beat-pulse';
+    const xs = markersOf(media);
+    graph.setMarkers(xs);
+    $('align').disabled = !C.canAlign(byId(cur.preset));
+    $('align').checked = cur.align && !$('align').disabled;
+    $('bpmRow').hidden = cur.preset !== 'beat-pulse' || ($('align').checked && xs.length > 0);
+    $('many').disabled = !media;
     for (const b of $('modes').children) b.setAttribute('aria-pressed', String(b.dataset.mode === cur.mode));
     $('modeNote').textContent = NOTES[cur.mode];
     $('undo').disabled = !undo.length;
@@ -115,7 +130,21 @@
   }
 
   function renderPresets() {
-    const all = [...C.PRESETS, ...prefs.presets.map((p, i) => ({ ...p, id: `user-${i}`, user: i }))].filter((p) => C.isValid(p.anchors));
+    if (group === 'user' && !prefs.presets.length) group = 'all';
+    $('groups').replaceChildren(...Object.entries(GROUPS).filter(([id]) => id !== 'user' || prefs.presets.length).map(([id, label]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.setAttribute('aria-pressed', String(id === group));
+      b.addEventListener('click', () => {
+        group = id;
+        renderPresets();
+        $('presets').scrollTop = 0;
+      });
+      return b;
+    }));
+    const all = [...C.PRESETS, ...prefs.presets.map((p, i) => ({ ...p, id: `user-${i}`, user: i, group: 'user' }))]
+      .filter((p) => C.isValid(p.anchors) && (group === 'all' || p.group === group));
     $('presets').replaceChildren(...all.map((p) => {
       const card = document.createElement('div');
       card.className = 'card';
@@ -126,7 +155,7 @@
       const label = document.createElement('span');
       label.textContent = p.name;
       button.append(canvas, label);
-      button.addEventListener('click', () => change({ preset: p.id, name: p.name, anchors: presetAnchors(p), ...KNOBS }));
+      button.addEventListener('click', () => change({ preset: p.id, name: p.name, anchors: presetAnchors(p, media, cur.align), ...KNOBS }));
       card.append(button);
       if (p.user !== undefined) {
         const del = document.createElement('button');
@@ -152,10 +181,12 @@
 
   // Klip zmienił długość lub prędkość: rozmycie i Beat Pulse zależą od obu.
   function refit() {
-    if (cur.preset === 'beat-pulse') cur.anchors = C.beatPulse(beats());
+    const p = perClip(cur);
+    if (p) cur.anchors = presetAnchors(p, media, cur.align);
     live();
   }
-  const resized = (a, b) => a.end - a.start !== b.end - b.start || a.speed !== b.speed;
+  const resized = (a, b) => a.end - a.start !== b.end - b.start || a.speed !== b.speed ||
+    (cur.align && String(markersOf(a)) !== String(markersOf(b)));
 
   function showClip() {
     const seconds = ((media.end - media.start) / media.fps).toFixed(1).replace('.', ',');
@@ -218,9 +249,10 @@
           anchors: C.normalize(r.anchors),
           fast: n(r.fast, 1), slow: n(r.slow, 1), smooth: n(r.smooth, 1), blur: n(r.blur, 0),
           mode: NOTES[r.mode] ? r.mode : 'flow',
+          align: r.align === true,
         };
-      } else if (cur.preset === 'beat-pulse') {
-        cur.anchors = C.beatPulse(beats());
+      } else if (perClip(cur)) {
+        cur.anchors = presetAnchors(perClip(cur), media, cur.align);
       }
       message(!applied && next.speed && next.speed <= 100
         ? 'Klip ma normalną prędkość, więc wolne miejsca będą wolniejsze niż 100%. Dla szybkiej rampy najpierw przyspiesz klip, np. do 600%.' : '');
@@ -242,7 +274,7 @@
     prefs.bpm = Math.min(300, Math.max(30, Number.isFinite(v) && v ? v : 120));
     $('bpm').value = prefs.bpm;
     savePrefs();
-    if (cur.preset === 'beat-pulse') change({ anchors: C.beatPulse(beats()) });
+    if (cur.preset === 'beat-pulse') change({ anchors: presetAnchors(byId('beat-pulse'), media, cur.align) });
   });
   for (const b of $('modes').children) {
     b.addEventListener('click', () => {
@@ -290,6 +322,108 @@
     renderPresets();
     message(`Zapisano preset ${name}.`);
   });
+  $('exportPresets').addEventListener('click', async () => {
+    if (!prefs.presets.length) {
+      message('Nie masz jeszcze własnych presetów.');
+      return;
+    }
+    try {
+      const n = await call(api.exportPresets());
+      if (n !== null) message(`Zapisano plik z presetami (${n}).`);
+    } catch (e) {
+      message(e.message, true);
+    }
+  });
+  $('importPresets').addEventListener('click', async () => {
+    try {
+      const list = await call(api.importPresets());
+      if (list === null) return;
+      let added = 0;
+      for (const p of list.filter((q) => C.isValid(q.anchors))) {
+        const anchors = C.normalize(p.anchors);
+        if (prefs.presets.some((q) => q.name === p.name && C.same(q.anchors, anchors))) continue;
+        let name = p.name;
+        for (let i = 2; prefs.presets.some((q) => q.name === name); i++) name = `${p.name} (${i})`;
+        prefs.presets.push({ name, anchors });
+        added++;
+      }
+      savePrefs();
+      renderPresets();
+      message(added ? `Dodano presety: ${added}.` : 'Nie było w tym pliku nowych presetów.');
+    } catch (e) {
+      message(e.message, true);
+    }
+  });
+
+  $('align').addEventListener('change', () => {
+    const align = $('align').checked;
+    change({ align, anchors: presetAnchors(byId(cur.preset), media, align) });
+    if (align && !markersOf(media).length) message('Na tym klipie nie ma markerów. Postaw marker na osi czasu (klawisz M), a styl się dopasuje.');
+    else message('');
+  });
+
+  // Wiele klipów: po kolei, z postępem i możliwością przerwania.
+  let stop = false;
+  $('many').addEventListener('click', () => {
+    $('batch').hidden = !$('batch').hidden;
+    $('many').setAttribute('aria-expanded', String(!$('batch').hidden));
+  });
+  $('batchStop').addEventListener('click', () => { stop = true; });
+  async function batch(clear) {
+    if (!media) return;
+    const look = copy(cur);
+    const fps = media.fps;
+    const replace = $('replace').checked;
+    const busy = (on) => {
+      for (const id of ['batchApply', 'batchClear', 'scope', 'replace']) $(id).disabled = on;
+      $('batchStop').hidden = !on;
+    };
+    stop = false;
+    busy(true);
+    try {
+      const all = await call(api.listClips({ mediaId: media.id, scope: $('scope').value }));
+      const todo = all.filter((c) => (clear ? c.hasRamp : replace || !c.hasRamp));
+      const failed = [];
+      let done = 0;
+      for (const c of todo) {
+        if (stop) break;
+        message(`Klip ${done + failed.length + 1} z ${todo.length}: ${c.name}`);
+        try {
+          if (clear) await call(api.clearRamp({ mediaId: c.id }));
+          else {
+            const p = perClip(look);
+            await send(c, { ...look, anchors: p ? presetAnchors(p, { ...c, fps }, look.align) : look.anchors });
+          }
+          if (media && media.id === c.id) {
+            applied = !clear;
+            if (!clear) {
+              cur = copy(look);
+              undo = [];
+            }
+          }
+          done++;
+        } catch (e) {
+          failed.push(`${c.name} (${e.message})`);
+        }
+      }
+      const skipped = all.length - todo.length;
+      message([
+        clear ? `Usunięto rampę z klipów: ${done}.` : `Nałożono na klipy: ${done}.`,
+        skipped && !clear ? `Pominięto z rampą: ${skipped}.` : '',
+        stop ? 'Przerwano.' : '',
+        failed.length ? `Nie udało się: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ` i ${failed.length - 3} więcej` : ''}.` : '',
+      ].filter(Boolean).join(' '), failed.length > 0);
+    } catch (e) {
+      message(e.message, true);
+    }
+    busy(false);
+    render();
+  }
+  $('batch').addEventListener('submit', (e) => {
+    e.preventDefault();
+    batch(false);
+  });
+  $('batchClear').addEventListener('click', () => batch(true));
 
   $('apply').addEventListener('click', async () => {
     const id = media && media.id;

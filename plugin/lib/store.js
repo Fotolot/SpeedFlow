@@ -37,4 +37,19 @@ function save(prefs) {
   fs.renameSync(tmp, FILE);
 }
 
-module.exports = { load, save, clean, DIR };
+// Plik do przenoszenia presetów między komputerami.
+const pack = (presets) => JSON.stringify({ app: 'SpeedFlow', v: 1, presets }, null, 2);
+
+function unpack(text) {
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    // Błąd niżej.
+  }
+  if (!data || data.app !== 'SpeedFlow' || !Array.isArray(data.presets)) throw new Error('To nie jest plik presetów SpeedFlow');
+  return data.presets.filter((p) => p && typeof p.name === 'string' && Array.isArray(p.anchors))
+    .slice(0, 500).map((p) => ({ name: p.name.slice(0, 40), anchors: p.anchors }));
+}
+
+module.exports = { load, save, clean, pack, unpack, DIR };

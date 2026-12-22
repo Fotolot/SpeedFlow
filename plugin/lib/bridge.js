@@ -10,6 +10,7 @@ const { tcToFrame, frameToTc } = require('./timecode');
 const ITEMS_TTL_MS = 1500;
 const GAP_RESCAN_MS = 600;
 const STATE_TTL_MS = 2000;
+const MARKERS_TTL_MS = 1000;
 const LUA_TIMEOUT_MS = 8000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -182,6 +183,46 @@ class Bridge {
     return res && Number.isFinite(res.Percentage) ? res.Percentage : null;
   }
 
+  // Markery osi czasu jako klatki liczone tak jak GetStart() klipów.
+  async markers() {
+    const t = this.tl;
+    if (t.markers && Date.now() - t.markersAt < MARKERS_TTL_MS) return t.markers;
+    const start = Number(await safe(() => t.obj.GetStartFrame())) || 0;
+    const list = (await safe(() => t.obj.GetMarkers())) || {};
+    t.markers = Object.keys(list).map(Number).filter(Number.isFinite).map((f) => f + start).sort((a, b) => a - b);
+    t.markersAt = Date.now();
+    return t.markers;
+  }
+
+  // Zakres In/Out w tych samych klatkach albo null.
+  async inOut() {
+    const t = this.tl;
+    const marks = await safe(() => t.obj.GetMarkInOut());
+    const v = marks && marks.video;
+    if (!v || !Number.isFinite(v.in) || !Number.isFinite(v.out)) return null;
+    const start = Number(await safe(() => t.obj.GetStartFrame())) || 0;
+    const shift = start > 0 && v.in >= start ? 0 : start;
+    return [v.in + shift, v.out + shift];
+  }
+
+  // Klipy do nałożenia rampy naraz. scope: track | after | marks.
+  async listClips({ mediaId, scope }) {
+    const media = await this.find(mediaId);
+    if (!media) throw new Error('Tego klipu nie ma już na osi czasu');
+    let list = (await this.items(0)).filter((i) => i.isMedia);
+    if (scope === 'marks') {
+      const marks = await this.inOut();
+      if (!marks) throw new Error('Ustaw na osi czasu punkty In i Out (klawisze I oraz O)');
+      list = list.filter((i) => i.track === media.track && i.start <= marks[1] && i.end > marks[0]);
+    } else {
+      list = list.filter((i) => i.track === media.track && (scope !== 'after' || i.start >= media.start));
+    }
+    list.sort((a, b) => a.start - b.start);
+    const out = [];
+    for (const item of list) out.push({ ...(await this.describe(item)), hasRamp: Boolean((await this.readState(item, true)).ramp) });
+    return out;
+  }
+
   async describe(item) {
     const native = await this.nativeSpeed(item);
     return {
@@ -190,6 +231,7 @@ class Bridge {
       track: item.track,
       start: item.start,
       end: item.end,
+      markers: (await this.markers()).filter((f) => f >= item.start && f < item.end),
       speed: await this.speedOf(item),
       canSetSpeed: native !== null && typeof item.obj.SetSpeed === 'function',
     };

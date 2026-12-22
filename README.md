@@ -26,6 +26,10 @@ Długość klipu zmienia tylko **Prędkość klipu**. Style zmieniają prędkoś
 
 - **Prędkość klipu:** wymaga Resolve Studio 21.1 lub nowszego. W starszym ustaw ją na stronie Edit (Retime Controls).
 - **Dosuń resztę osi czasu:** przesuwa kolejne klipy. Domyślnie wyłączone, bo może rozłączyć ścieżki.
+- **Style:** 36 w kategoriach Podstawowe, Zwolnienia, Zrywy, Rytm i Wstecz. Własne trafiają do Moje.
+- **Dopasuj do markerów:** najważniejsza chwila stylu trafia na pierwszy marker osi czasu na klipie. Push i Beat Pulse trafiają na każdy marker. Style bez jednej takiej chwili (np. Linear, Montage) nie mają tej opcji.
+- **Wiele klipów:** nakłada styl na całą ścieżkę, na klipy od bieżącego do końca albo między In i Out. Klipy z rampą są pomijane, chyba że zaznaczysz „Zastąp istniejące rampy”.
+- **Presety:** zapis, eksport do pliku i import na innym komputerze.
 - **Punkty:** przeciągnij, dwuklik dodaje, prawy klik usuwa. Uchwyt z klawiszem Alt/⌥ rusza się sam.
 - **Klatki pośrednie:** Optical Flow dorysowuje klatki, Mieszanie nakłada sąsiednie, Wyłączone daje najszybszy podgląd.
 - **Rozmycie ruchu:** uśrednia klatki z czasu otwarcia migawki, więc rośnie z prędkością.

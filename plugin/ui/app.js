@@ -82,7 +82,41 @@
     }
   }
   function live() {
-    if (applied) push();
+    if (!applied) return;
+    push();
+    queueFull();
+  }
+
+  // „Najwolniej 100%”: po zmianie rampy klip dostaje taką prędkość, żeby jego
+  // najwolniejsza część grała normalnie. Czeka, aż skończy się ruch suwakiem.
+  let fullTimer = null;
+  function queueFull() {
+    clearTimeout(fullTimer);
+    if (!prefs.full || !media || !media.canSetSpeed) return;
+    fullTimer = setTimeout(makeFull, 500, media.id);
+  }
+  // Przy markerach ważne jest miejsce w muzyce, więc długość klipu zostaje.
+  const onMarkers = (c, clip) => c.align && C.canAlign(byId(c.preset)) && markersOf(clip).length > 0;
+  async function makeFull(id) {
+    // Beat Pulse zmienia kształt razem z długością klipu, stąd powtórki.
+    for (let i = 0; i < 3; i++) {
+      if (!prefs.full || !applied || !media || media.id !== id) return;
+      if (settingSpeed) {
+        queueFull();
+        return;
+      }
+      if (onMarkers(cur, media)) {
+        message('Styl jest dopasowany do markerów, więc prędkość klipu się nie zmienia.');
+        return;
+      }
+      const want = C.fullSpeed(C.sample(shape()));
+      if (want === null) {
+        message('Ten styl zatrzymuje albo cofa obraz, więc „Najwolniej 100%” go nie dotyczy.');
+        return;
+      }
+      if (media.speed && Math.abs(want - media.speed) <= media.speed * 0.02) return;
+      if (!(await setSpeed(want))) return;
+    }
   }
 
   // Beat Pulse liczy uderzenia z długości klipu i tempa muzyki.
@@ -124,6 +158,7 @@
     $('modeNote').textContent = NOTES[cur.mode];
     $('undo').disabled = !undo.length;
     $('remove').disabled = !applied;
+    $('tidy').disabled = !applied;
     $('apply').disabled = !media || applied;
     $('apply').textContent = applied ? 'Nałożono. Zmiany trafiają do klipu na żywo' : 'Nałóż na klip';
     for (const b of document.querySelectorAll('.card > button:first-child')) b.setAttribute('aria-pressed', String(b.dataset.id === cur.preset));
@@ -183,7 +218,7 @@
   function refit() {
     const p = perClip(cur);
     if (p) cur.anchors = presetAnchors(p, media, cur.align);
-    live();
+    if (applied) push();
   }
   const resized = (a, b) => a.end - a.start !== b.end - b.start || a.speed !== b.speed ||
     (cur.align && String(markersOf(a)) !== String(markersOf(b)));
@@ -197,8 +232,9 @@
 
   let settingSpeed = false;
   async function setSpeed(percent) {
-    if (!media || settingSpeed) return;
+    if (!media || settingSpeed) return false;
     settingSpeed = true;
+    let ok = false;
     const target = media.id;
     for (const b of $('speedForm').querySelectorAll('button')) b.disabled = true;
     message('Zmieniam prędkość klipu…');
@@ -211,14 +247,16 @@
         if (resized(old, media)) refit();
         render();
       }
+      ok = true;
       message(res.cut
-        ? 'Przed następnym klipem zabrakło miejsca, więc koniec ujęcia został ucięty. Cofnij w Resolve albo włącz „Dosuń resztę osi czasu”.'
+        ? 'Przed następnym klipem zabrakło miejsca, więc koniec ujęcia został ucięty. Cofnij w Resolve albo włącz „Dosuń resztę”.'
         : `Klip ma teraz ${percent}%.`, res.cut);
     } catch (e) {
       message(e.message, true);
     }
     for (const b of $('speedForm').querySelectorAll('button')) b.disabled = false;
     settingSpeed = false;
+    return ok;
   }
 
   function onContext(ctx) {
@@ -254,7 +292,7 @@
       } else if (perClip(cur)) {
         cur.anchors = presetAnchors(perClip(cur), media, cur.align);
       }
-      message(!applied && next.speed && next.speed <= 100
+      message(!applied && next.speed && next.speed <= 100 && !(prefs.full && next.canSetSpeed)
         ? 'Klip ma normalną prędkość, więc wolne miejsca będą wolniejsze niż 100%. Dla szybkiej rampy najpierw przyspiesz klip, np. do 600%.' : '');
     }
     render({ graph: changed || stretched });
@@ -355,6 +393,15 @@
     }
   });
 
+  $('tidy').addEventListener('click', async () => {
+    try {
+      await call(api.tidyNodes({ mediaId: media.id }));
+      message('Węzły ułożone w rzędzie.');
+    } catch (e) {
+      message(e.message, true);
+    }
+  });
+
   $('align').addEventListener('change', () => {
     const align = $('align').checked;
     change({ align, anchors: presetAnchors(byId(cur.preset), media, align) });
@@ -385,6 +432,7 @@
       const todo = all.filter((c) => (clear ? c.hasRamp : replace || !c.hasRamp));
       const failed = [];
       let done = 0;
+      let cuts = 0;
       for (const c of todo) {
         if (stop) break;
         message(`Klip ${done + failed.length + 1} z ${todo.length}: ${c.name}`);
@@ -392,7 +440,15 @@
           if (clear) await call(api.clearRamp({ mediaId: c.id }));
           else {
             const p = perClip(look);
-            await send(c, { ...look, anchors: p ? presetAnchors(p, { ...c, fps }, look.align) : look.anchors });
+            let clip = { ...c, fps };
+            const fit = () => ({ ...look, anchors: p ? presetAnchors(p, clip, look.align) : look.anchors });
+            const want = prefs.full && c.canSetSpeed && !onMarkers(look, clip) ? C.fullSpeed(C.sample(C.reshape(fit().anchors, look))) : null;
+            if (want !== null) {
+              const res = await call(api.setSpeed({ mediaId: c.id, percent: want, ripple: prefs.ripple }));
+              clip = { ...clip, ...res.media };
+              if (res.cut) cuts++;
+            }
+            await send(clip, fit());
           }
           if (media && media.id === c.id) {
             applied = !clear;
@@ -410,6 +466,7 @@
       message([
         clear ? `Usunięto rampę z klipów: ${done}.` : `Nałożono na klipy: ${done}.`,
         skipped && !clear ? `Pominięto z rampą: ${skipped}.` : '',
+        cuts ? `Ucięty koniec ujęcia przez brak miejsca: ${cuts}.` : '',
         stop ? 'Przerwano.' : '',
         failed.length ? `Nie udało się: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ` i ${failed.length - 3} więcej` : ''}.` : '',
       ].filter(Boolean).join(' '), failed.length > 0);
@@ -433,6 +490,7 @@
     if (ok && media && media.id === id) {
       applied = true;
       message('');
+      queueFull();
     }
     render({ graph: false });
   });
@@ -447,11 +505,26 @@
     }
     render({ graph: false });
   });
-  for (const b of $('speeds').children) b.addEventListener('click', () => setSpeed(Number(b.dataset.speed)));
+  // Prędkość wybrana ręcznie ma pierwszeństwo przed automatyczną.
+  function manualSpeed(v) {
+    if (prefs.full) {
+      prefs.full = false;
+      $('full').checked = false;
+      savePrefs();
+    }
+    clearTimeout(fullTimer);
+    setSpeed(v);
+  }
+  $('full').addEventListener('change', () => {
+    prefs.full = $('full').checked;
+    savePrefs();
+    if (applied) queueFull();
+  });
+  for (const b of $('speeds').children) b.addEventListener('click', () => manualSpeed(Number(b.dataset.speed)));
   $('speedForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = Number($('customSpeed').value);
-    if (v) setSpeed(v);
+    if (v) manualSpeed(v);
   });
   $('ripple').addEventListener('change', () => {
     prefs.ripple = $('ripple').checked;
@@ -506,6 +579,7 @@
     cur.mode = prefs.mode;
     $('pinned').checked = prefs.pinned;
     $('ripple').checked = prefs.ripple;
+    $('full').checked = prefs.full;
     $('bpm').value = prefs.bpm;
     const start = byId('fast-slow-fast');
     cur = { ...cur, preset: start.id, name: start.name, anchors: C.clone(start.anchors) };

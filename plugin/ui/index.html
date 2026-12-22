@@ -25,7 +25,8 @@
     <label for="customSpeed">Własna (%)</label>
     <input id="customSpeed" type="number" min="5" max="5000" step="any">
     <button type="submit" id="setSpeed">Ustaw</button>
-    <label class="pin"><input type="checkbox" id="ripple"> Dosuń resztę osi czasu</label>
+    <label class="pin" title="Przyspiesza klip tak, żeby najwolniejsza część stylu grała na 100%"><input type="checkbox" id="full"> Najwolniej 100%</label>
+    <label class="pin" title="Przesuwa kolejne klipy na osi czasu, gdy ten zmieni długość"><input type="checkbox" id="ripple"> Dosuń resztę</label>
   </form>
   <section id="editor">
     <div class="graph">
@@ -50,6 +51,7 @@
     <span id="modeNote"></span>
     <button type="button" id="undo" aria-label="Cofnij" title="Cofnij">Cofnij</button>
     <button type="button" id="reverse" aria-pressed="false">Odwróć</button>
+    <button type="button" id="tidy" title="Układa węzły SpeedFlow na stronie Fusion">Ułóż węzły</button>
     <button type="button" id="save">Presety</button>
     <button type="button" id="remove">Usuń rampę</button>
   </section>

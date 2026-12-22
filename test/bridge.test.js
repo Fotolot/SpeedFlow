@@ -90,3 +90,11 @@ test('markery i zakres In/Out liczą się od początku osi czasu', async () => {
   c.marks = { video: { in: 90100, out: 90200 } };
   assert.deepEqual(await names('marks'), ['a.mov']);
 });
+
+test('zmiana prędkości innego klipu nie rusza głowicy', async () => {
+  const { b, c } = setup();
+  await b.context();
+  c.tc = '01:05:00:00';
+  await b.setSpeed({ mediaId: 'id1', percent: 600 });
+  assert.equal(c.tc, '01:05:00:00');
+});

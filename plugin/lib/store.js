@@ -17,6 +17,7 @@ function clean(data) {
     mode: MODES.includes(d.mode) ? d.mode : 'flow',
     pinned: d.pinned !== false,
     ripple: d.ripple === true,
+    full: d.full !== false,
     bpm: Number.isFinite(d.bpm) ? Math.min(300, Math.max(30, d.bpm)) : 120,
     presets: Array.isArray(d.presets) ? d.presets.filter((p) => p && typeof p.name === 'string') : [],
   };

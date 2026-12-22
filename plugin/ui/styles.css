@@ -66,4 +66,4 @@ select { height: 42px; padding: 0 10px; border: 1px solid #3a424e; border-radius
 #apply { flex: 1; height: 50px; border-radius: 10px; font-size: 16px; font-weight: 800; }
 #apply:disabled { background: var(--btn); color: var(--ink); opacity: .75; }
 @media (max-height: 760px) { #apply { height: 44px; } footer { padding: 6px 28px 12px; } .graph p { display: none; } #presets { grid-auto-rows: 86px; } .card canvas { height: 44px; } }
-@media (max-width: 1040px) { #speeds button { padding: 0 10px; } #speedForm input[type=number] { width: 72px; } #modeNote { visibility: hidden; height: 0; } }
+@media (max-width: 1040px) { #speedForm { gap: 6px; } #speeds button { padding: 0 8px; } #speedForm input[type=number] { width: 60px; } #speedForm > button { padding: 0 12px; } #modeNote { visibility: hidden; height: 0; } }

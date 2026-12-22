@@ -49,3 +49,36 @@ print("DOBRZE")`;
   assert.equal(r.error, undefined, 'brak programu luajit');
   assert.equal(r.stdout.trim(), 'DOBRZE', r.stderr);
 });
+
+test('węzły stają w rzędzie, a układ użytkownika się nie miesza', () => {
+  const tidy = `${lua.wrap('t', lua.rampTidy())}\ncheck()\n`;
+  const code = `${fs.readFileSync(path.join(__dirname, 'fusion-mock.lua'), 'utf8')}
+-- Poza stroną Fusion: nowe węzły od razu w rzędzie, cudze nietknięte.
+${run('blend', 0.5)}
+assert(at("SpeedFlow") == "1.25,4" and at("SpeedFlowMix1") == "2.5,4" and at("SpeedFlowMix6") == "8.75,4", at("SpeedFlowMix6"))
+assert(at("SpeedFlowSample1") == "2.5,6" and at("MediaIn1") == "3,7" and at("Moj") == "4,9")
+${tidy}
+assert(comp:GetData("SpeedFlow.io"):find('"done":false', 1, true))
+-- Strona Fusion otwarta: następna zmiana rampy układa węzły.
+comp.CurrentFrame = { FlowView = VIEW }
+${run('blend', 0.5)}
+assert(at("MediaIn1") == "3,7" and at("SpeedFlow") == "4.25,7" and at("SpeedFlowMix6") == "11.75,7" and at("SpeedFlowSample6") == "11.75,9")
+assert(at("Moj") == "13,9" and at("MediaOut1") == "14,7", at("Moj") .. " " .. at("MediaOut1"))
+-- Ręczne przesunięcie zostaje do kliknięcia przycisku.
+VIEW:SetPos(comp:FindTool("SpeedFlow"), 50, 50)
+${run('blend', 0.5)}
+assert(at("SpeedFlow") == "50,50")
+${tidy}
+assert(at("SpeedFlow") == "4.25,7" and at("Moj") == "13,9")
+-- Samo MediaOut za rampą: wraca do rzędu także po usunięciu.
+comp:FindTool("MediaOut1"):ConnectInput("Input", comp:FindTool("SpeedFlowMix6"))
+comp:FindTool("Moj"):Delete()
+${run('flow', 0)}
+assert(at("SpeedFlowVectors") == "4.25,7" and at("SpeedFlow") == "5.5,7" and at("MediaOut1") == "6.75,7", at("MediaOut1"))
+${lua.wrap('t', lua.rampClear())}
+check()
+assert(chain() == "MediaOut1<MediaIn1" and at("MediaOut1") == "4.25,7")
+print("DOBRZE")`;
+  const r = spawnSync(LUAJIT, ['-'], { input: code, encoding: 'utf8' });
+  assert.equal(r.stdout.trim(), 'DOBRZE', r.stderr);
+});

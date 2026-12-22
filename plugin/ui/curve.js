@@ -338,6 +338,13 @@
     return [lo, hi];
   }
 
+  // Prędkość klipu (%), przy której najwolniejsza część gra na 100%.
+  // null, gdy styl staje albo się cofa: tam żadna prędkość tego nie da.
+  function fullSpeed(ys) {
+    const [lo] = slopeRange(ys);
+    return lo >= 0.02 ? Math.round(100 / lo) : null;
+  }
+
   // Plays the source the other way round: y -> 1 - y.
   function reverse(anchors) {
     return anchors.map((a) => ({ x: a.x, y: 1 - a.y, ix: a.ix, iy: -a.iy, ox: a.ox, oy: -a.oy }));
@@ -392,6 +399,7 @@
     valueAt,
     slopeAt,
     slopeRange,
+    fullSpeed,
     reverse,
     reshape,
     beatPulse,

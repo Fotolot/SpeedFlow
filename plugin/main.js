@@ -98,6 +98,7 @@ ipcMain.handle('speedflow:applyRamp', (_e, p) => latest(`ramp:${p.mediaId}`, () 
 ipcMain.handle('speedflow:clearRamp', (_e, p) => latest(`ramp:${p.mediaId}`, () => bridge.clearRamp(p)));
 
 handle('speedflow:setSpeed', (p) => bridge.exec(() => bridge.setSpeed(p)));
+handle('speedflow:tidyNodes', (p) => bridge.exec(() => bridge.tidyNodes(p)));
 handle('speedflow:listClips', (p) => bridge.exec(() => bridge.listClips(p)));
 
 const FILTERS = [{ name: 'Presety SpeedFlow', extensions: ['json'] }];

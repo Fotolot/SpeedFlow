@@ -18,12 +18,14 @@ Potem uruchom Resolve ponownie i wybierz **Workspace → Workflow Integrations �
 
 ## Użycie
 
-1. Przyspiesz klip na stronie Edit, np. do 600%, żeby pasował długością do muzyki.
-2. Ustaw głowicę na klipie, wybierz styl i kliknij **Nałóż na klip**.
+1. Ustaw głowicę na klipie i wybierz **Prędkość klipu**, np. 600%, żeby pasował długością do muzyki.
+2. Wybierz styl i kliknij **Nałóż na klip**.
 3. Zmieniaj krzywą i suwaki. Od tej chwili zmiany trafiają do klipu na żywo.
 
-Długość klipu na osi czasu się nie zmienia, zmienia się tylko prędkość w środku.
+Długość klipu zmienia tylko **Prędkość klipu**. Style zmieniają prędkość w środku.
 
+- **Prędkość klipu:** wymaga Resolve Studio 21.1 lub nowszego. W starszym ustaw ją na stronie Edit (Retime Controls).
+- **Dosuń resztę osi czasu:** przesuwa kolejne klipy. Domyślnie wyłączone, bo może rozłączyć ścieżki.
 - **Punkty:** przeciągnij, dwuklik dodaje, prawy klik usuwa. Uchwyt z klawiszem Alt/⌥ rusza się sam.
 - **Klatki pośrednie:** Optical Flow dorysowuje klatki, Mieszanie nakłada sąsiednie, Wyłączone daje najszybszy podgląd.
 - **Rozmycie ruchu:** uśrednia klatki z czasu otwarcia migawki, więc rośnie z prędkością.

@@ -5,7 +5,7 @@
 // po Fusion. Rampa rozkłada więc prędkość inaczej, a długość klipu się nie zmienia.
 
 const lua = require('./lua');
-const { tcToFrame } = require('./timecode');
+const { tcToFrame, frameToTc } = require('./timecode');
 
 const ITEMS_TTL_MS = 1500;
 const GAP_RESCAN_MS = 600;
@@ -157,6 +157,8 @@ class Bridge {
   // Base speed from the edit page, in percent of real time. The source times are
   // those of the first and last frame shown, so they span duration - 1 frames.
   async speedOf(item) {
+    const known = await this.nativeSpeed(item);
+    if (known) return Math.round(known * 100) / 100;
     try {
       const startT = await item.obj.GetSourceStartTime();
       const endT = await item.obj.GetSourceEndTime();
@@ -171,6 +173,60 @@ class Bridge {
       // Older Resolve versions lack the time getters.
     }
     return null;
+  }
+
+  // Prędkość według Resolve 21.1+, w procentach. null, gdy API jej nie podaje.
+  async nativeSpeed(item) {
+    if (typeof item.obj.GetSpeed !== 'function') return null;
+    const res = await safe(() => item.obj.GetSpeed());
+    return res && Number.isFinite(res.Percentage) ? res.Percentage : null;
+  }
+
+  async describe(item) {
+    const native = await this.nativeSpeed(item);
+    return {
+      id: item.id,
+      name: item.name,
+      track: item.track,
+      start: item.start,
+      end: item.end,
+      speed: await this.speedOf(item),
+      canSetSpeed: native !== null && typeof item.obj.SetSpeed === 'function',
+    };
+  }
+
+  async sourceLength(item) {
+    const a = await safe(() => item.obj.GetSourceStartTime());
+    const b = await safe(() => item.obj.GetSourceEndTime());
+    return Number.isFinite(a) && Number.isFinite(b) ? b - a : null;
+  }
+
+  // Zmienia stałą prędkość klipu. cut: ujęcie straciło koniec, bo zabrakło
+  // miejsca przed następnym klipem.
+  async setSpeed({ mediaId, percent, ripple }) {
+    if (!Number.isFinite(percent) || percent < 5 || percent > 5000) throw new Error('Podaj prędkość od 5 do 5000%');
+    const media = await this.find(mediaId);
+    if (!media || !media.isMedia) throw new Error('Tego klipu nie ma już na osi czasu');
+    if (typeof media.obj.SetSpeed !== 'function') throw new Error('Zmiana prędkości wymaga Resolve Studio 21.1 lub nowszego');
+    const before = await this.sourceLength(media);
+    const ok = await media.obj.SetSpeed({ Percentage: percent, RippleTimeline: Boolean(ripple) });
+    if (ok === false) throw new Error('Resolve nie zmienił prędkości tego klipu');
+    await this.items(0);
+    const now = await this.find(mediaId);
+    if (!now) throw new Error('Resolve zmienił klip, ustaw na nim głowicę jeszcze raz');
+    const speed = await this.nativeSpeed(now);
+    if (speed !== null && Math.abs(speed - percent) > Math.max(0.5, percent * 0.01)) {
+      throw new Error(`Resolve ustawił ${Math.round(speed)}% zamiast ${percent}%`);
+    }
+    // Krótszy klip mógł uciec spod głowicy.
+    const t = this.tl;
+    const frame = tcToFrame(await t.obj.GetCurrentTimecode(), t.fps, t.df);
+    if (frame !== null && (frame < now.start || frame >= now.end)) {
+      await safe(() => t.obj.SetCurrentTimecode(frameToTc(now.start, t.fps, t.df)));
+    }
+    const after = await this.sourceLength(now);
+    const cut = before !== null && after !== null && before - after > 3 / t.fps * Math.max(1, percent / 100);
+    return { media: await this.describe(now), cut };
   }
 
   // Snapshot of what is under the playhead, safe to send to the window.
@@ -194,15 +250,7 @@ class Bridge {
     const ctx = { status: 'ok', timeline: { name: t.name, fps: t.fps }, frame, media: null };
     if (media) {
       const state = await this.readState(media);
-      ctx.media = {
-        id: media.id,
-        name: media.name,
-        track: media.track,
-        start: media.start,
-        end: media.end,
-        speed: await this.speedOf(media),
-        ramp: state.ramp,
-      };
+      ctx.media = { ...(await this.describe(media)), ramp: state.ramp };
     }
     return ctx;
   }

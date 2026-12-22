@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('speedflow', {
   getContext: call('getContext'),
   applyRamp: call('applyRamp'),
   clearRamp: call('clearRamp'),
+  setSpeed: call('setSpeed'),
   getPrefs: call('getPrefs'),
   setPrefs: call('setPrefs'),
   setPinned: call('setPinned'),

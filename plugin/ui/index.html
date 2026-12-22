@@ -14,6 +14,19 @@
   <button type="button" id="update" class="link">Sprawdź aktualizacje</button>
 </header>
 <main>
+  <form id="speedForm" hidden>
+    <span id="speedLabel">Prędkość klipu</span>
+    <div role="group" aria-labelledby="speedLabel" id="speeds">
+      <button type="button" data-speed="100">100%</button>
+      <button type="button" data-speed="200">200%</button>
+      <button type="button" data-speed="400">400%</button>
+      <button type="button" data-speed="600">600%</button>
+    </div>
+    <label for="customSpeed">Własna (%)</label>
+    <input id="customSpeed" type="number" min="5" max="5000" step="any">
+    <button type="submit" id="setSpeed">Ustaw</button>
+    <label class="pin"><input type="checkbox" id="ripple"> Dosuń resztę osi czasu</label>
+  </form>
   <section id="editor">
     <div class="graph">
       <div class="top"><h2 id="name">Linear</h2><span id="speed"></span></div>

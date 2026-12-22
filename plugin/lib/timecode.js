@@ -15,4 +15,21 @@ function tcToFrame(tc, fps, dropFrame) {
   return frames;
 }
 
-module.exports = { tcToFrame };
+// Odwrotność tcToFrame.
+function frameToTc(frame, fps, dropFrame) {
+  const nominal = Math.round(fps);
+  let n = Math.max(0, Math.round(frame));
+  if (dropFrame) {
+    const drop = Math.round(nominal / 15);
+    const perMinute = nominal * 60 - drop;
+    const perTen = perMinute * 10 + drop;
+    const tens = Math.floor(n / perTen);
+    const rest = n % perTen;
+    n += drop * (9 * tens + (rest >= nominal * 60 ? Math.floor((rest - drop) / perMinute) : 0));
+  }
+  const s = Math.floor(n / nominal);
+  const two = (v) => String(v).padStart(2, '0');
+  return `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}${dropFrame ? ';' : ':'}${two(n % nominal)}`;
+}
+
+module.exports = { tcToFrame, frameToTc };

@@ -150,10 +150,51 @@
 
   const savePrefs = () => call(api.setPrefs(prefs)).catch((e) => message(e.message, true));
 
+  // Klip zmienił długość lub prędkość: rozmycie i Beat Pulse zależą od obu.
+  function refit() {
+    if (cur.preset === 'beat-pulse') cur.anchors = C.beatPulse(beats());
+    live();
+  }
+  const resized = (a, b) => a.end - a.start !== b.end - b.start || a.speed !== b.speed;
+
+  function showClip() {
+    const seconds = ((media.end - media.start) / media.fps).toFixed(1).replace('.', ',');
+    $('clip').textContent = `Klip: ${media.name}, ${seconds} s${media.speed ? `, ${media.speed}%` : ''}`;
+    $('speedForm').hidden = !media.canSetSpeed;
+    for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === media.speed));
+  }
+
+  let settingSpeed = false;
+  async function setSpeed(percent) {
+    if (!media || settingSpeed) return;
+    settingSpeed = true;
+    const target = media.id;
+    for (const b of $('speedForm').querySelectorAll('button')) b.disabled = true;
+    message('Zmieniam prędkość klipu…');
+    try {
+      const res = await call(api.setSpeed({ mediaId: target, percent, ripple: prefs.ripple }));
+      if (media && media.id === target) {
+        const old = media;
+        media = { ...media, ...res.media };
+        showClip();
+        if (resized(old, media)) refit();
+        render();
+      }
+      message(res.cut
+        ? 'Przed następnym klipem zabrakło miejsca, więc koniec ujęcia został ucięty. Cofnij w Resolve albo włącz „Dosuń resztę osi czasu”.'
+        : `Klip ma teraz ${percent}%.`, res.cut);
+    } catch (e) {
+      message(e.message, true);
+    }
+    for (const b of $('speedForm').querySelectorAll('button')) b.disabled = false;
+    settingSpeed = false;
+  }
+
   function onContext(ctx) {
     if (ctx.status !== 'ok' || !ctx.media) {
       media = null;
       applied = false;
+      $('speedForm').hidden = true;
       $('clip').textContent = ctx.status === 'error' ? ctx.message
         : ctx.status === 'noTimeline' ? 'Otwórz oś czasu w Resolve' : 'Ustaw głowicę na klipie';
       render({ graph: false });
@@ -161,9 +202,10 @@
     }
     const next = { ...ctx.media, fps: ctx.timeline.fps };
     const changed = !media || media.id !== next.id;
+    const stretched = !changed && resized(media, next);
     media = next;
-    const seconds = ((next.end - next.start) / next.fps).toFixed(1).replace('.', ',');
-    $('clip').textContent = `Klip: ${next.name}, ${seconds} s${next.speed ? `, ${next.speed}%` : ''}`;
+    showClip();
+    if (stretched) refit();
     if (changed) {
       undo = [];
       const r = next.ramp;
@@ -181,9 +223,9 @@
         cur.anchors = C.beatPulse(beats());
       }
       message(!applied && next.speed && next.speed <= 100
-        ? 'Klip ma normalną prędkość, więc wolne miejsca będą wolniejsze niż 100%. Dla szybkiej rampy najpierw przyspiesz klip w Resolve, np. do 600%.' : '');
+        ? 'Klip ma normalną prędkość, więc wolne miejsca będą wolniejsze niż 100%. Dla szybkiej rampy najpierw przyspiesz klip, np. do 600%.' : '');
     }
-    render({ graph: changed });
+    render({ graph: changed || stretched });
   }
 
   // Suwaki: jeden krok cofania na jedno przeciągnięcie.
@@ -271,6 +313,16 @@
     }
     render({ graph: false });
   });
+  for (const b of $('speeds').children) b.addEventListener('click', () => setSpeed(Number(b.dataset.speed)));
+  $('speedForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = Number($('customSpeed').value);
+    if (v) setSpeed(v);
+  });
+  $('ripple').addEventListener('change', () => {
+    prefs.ripple = $('ripple').checked;
+    savePrefs();
+  });
   $('pinned').addEventListener('change', () => {
     prefs.pinned = $('pinned').checked;
     savePrefs();
@@ -319,6 +371,7 @@
     }
     cur.mode = prefs.mode;
     $('pinned').checked = prefs.pinned;
+    $('ripple').checked = prefs.ripple;
     $('bpm').value = prefs.bpm;
     const start = byId('fast-slow-fast');
     cur = { ...cur, preset: start.id, name: start.name, anchors: C.clone(start.anchors) };

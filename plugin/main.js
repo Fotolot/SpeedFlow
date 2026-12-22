@@ -97,6 +97,7 @@ handle('speedflow:setPrefs', (prefs) => store.save(prefs));
 ipcMain.handle('speedflow:applyRamp', (_e, p) => latest(`ramp:${p.mediaId}`, () => bridge.applyRamp(p)));
 ipcMain.handle('speedflow:clearRamp', (_e, p) => latest(`ramp:${p.mediaId}`, () => bridge.clearRamp(p)));
 
+handle('speedflow:setSpeed', (p) => bridge.exec(() => bridge.setSpeed(p)));
 handle('speedflow:checkUpdate', () => update.check(version));
 handle('speedflow:installUpdate', () => update.install(__dirname, version));
 handle('speedflow:quit', () => { if (win) win.close(); });
@@ -106,7 +107,7 @@ function createWindow() {
     width: 1120,
     height: 900,
     minWidth: 920,
-    minHeight: 640,
+    minHeight: 700,
     title: 'SpeedFlow',
     icon: ICON,
     backgroundColor: '#0f1216',

@@ -251,6 +251,9 @@ class Bridge {
     if (!media || !media.isMedia) throw new Error('Tego klipu nie ma już na osi czasu');
     if (typeof media.obj.SetSpeed !== 'function') throw new Error('Zmiana prędkości wymaga Resolve Studio 21.1 lub nowszego');
     const before = await this.sourceLength(media);
+    const t = this.tl;
+    const frame = tcToFrame(await t.obj.GetCurrentTimecode(), t.fps, t.df);
+    const under = frame !== null && frame >= media.start && frame < media.end;
     const ok = await media.obj.SetSpeed({ Percentage: percent, RippleTimeline: Boolean(ripple) });
     if (ok === false) throw new Error('Resolve nie zmienił prędkości tego klipu');
     await this.items(0);
@@ -261,9 +264,7 @@ class Bridge {
       throw new Error(`Resolve ustawił ${Math.round(speed)}% zamiast ${percent}%`);
     }
     // Krótszy klip mógł uciec spod głowicy.
-    const t = this.tl;
-    const frame = tcToFrame(await t.obj.GetCurrentTimecode(), t.fps, t.df);
-    if (frame !== null && (frame < now.start || frame >= now.end)) {
+    if (under && (frame < now.start || frame >= now.end)) {
       await safe(() => t.obj.SetCurrentTimecode(frameToTc(now.start, t.fps, t.df)));
     }
     const after = await this.sourceLength(now);

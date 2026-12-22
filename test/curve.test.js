@@ -89,3 +89,14 @@ test('zawracanie nie zatrzymuje obrazu na dłużej', () => {
     assert.ok(longest < 5, `${p.id} stoi przez ${longest} próbek`);
   }
 });
+
+test('„Najwolniej 100%”: najwolniejsza część gra normalnie', () => {
+  for (const p of C.PRESETS) {
+    const ys = C.sample(p.anchors);
+    const [lo] = C.slopeRange(ys);
+    const v = C.fullSpeed(ys);
+    if (lo < 0.02) assert.equal(v, null, p.id);
+    else assert.ok(v >= 100 && v <= 5000 && Math.abs(lo * v - 100) < 1, `${p.id} ${v}`);
+  }
+  assert.equal(C.fullSpeed(C.sample(C.PRESETS.find((p) => p.id === 'freeze-hit').anchors)), null);
+});

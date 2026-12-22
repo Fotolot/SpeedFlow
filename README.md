@@ -25,7 +25,8 @@ Potem uruchom Resolve ponownie i wybierz **Workspace → Workflow Integrations �
 Długość klipu zmienia tylko **Prędkość klipu**. Style zmieniają prędkość w środku.
 
 - **Prędkość klipu:** wymaga Resolve Studio 21.1 lub nowszego. W starszym ustaw ją na stronie Edit (Retime Controls).
-- **Dosuń resztę osi czasu:** przesuwa kolejne klipy. Domyślnie wyłączone, bo może rozłączyć ścieżki.
+- **Najwolniej 100%:** po nałożeniu stylu przyspiesza klip tak, żeby jego najwolniejsza część grała normalnie, a reszta szybciej. Klip robi się przez to krótszy. Domyślnie włączone. Wyłącza się, gdy ustawisz prędkość ręcznie. Nie dotyczy stylów, które stają lub się cofają, ani stylów dopasowanych do markerów.
+- **Dosuń resztę:** przesuwa kolejne klipy. Domyślnie wyłączone, bo może rozłączyć ścieżki.
 - **Style:** 36 w kategoriach Podstawowe, Zwolnienia, Zrywy, Rytm i Wstecz. Własne trafiają do Moje.
 - **Dopasuj do markerów:** najważniejsza chwila stylu trafia na pierwszy marker osi czasu na klipie. Push i Beat Pulse trafiają na każdy marker. Style bez jednej takiej chwili (np. Linear, Montage) nie mają tej opcji.
 - **Wiele klipów:** nakłada styl na całą ścieżkę, na klipy od bieżącego do końca albo między In i Out. Klipy z rampą są pomijane, chyba że zaznaczysz „Zastąp istniejące rampy”.

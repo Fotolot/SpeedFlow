@@ -83,8 +83,8 @@ function RM.consumers(tool)
   end
   return res
 end
-function RM.add(reg, name)
-  local t = comp:AddTool(reg, -32768, -32768)
+function RM.add(reg, name, x, y)
+  local t = comp:AddTool(reg, x, y)
   if not t then error("Fusion has no tool " .. reg) end
   t:SetAttrs({ TOOLS_Name = name })
   return t
@@ -158,6 +158,69 @@ local function outside(mi)
   end
   return keep
 end
+
+-- Układ: jeden rząd od MediaIn do MediaOut, próbki rozmycia rząd niżej.
+local STEP, BELOW = 1.25, 2
+-- Widok węzłów istnieje tylko wtedy, gdy strona Fusion pokazuje tę kompozycję.
+local function flowView()
+  local ok, fv = pcall(function() return comp.CurrentFrame.FlowView end)
+  return ok and fv or nil
+end
+local function posOf(fv, t)
+  local ok, x, y = pcall(function() return fv:GetPos(t) end)
+  if not ok then return nil end
+  if type(x) == "table" then x, y = x[1], x[2] end
+  if type(x) == "number" and type(y) == "number" then return x, y end
+end
+-- Początek rzędu. Bez widoku nie znamy pozycji MediaIn, więc rząd staje poniżej.
+local function origin(mi)
+  local fv = flowView()
+  if fv then
+    local x, y = posOf(fv, mi)
+    if x then return x, y end
+  end
+  return 0, 4
+end
+-- Ustawia węzły w rzędzie. Zwraca false, gdy strona Fusion nie jest otwarta.
+local function tidy(mi)
+  local fv = flowView()
+  if not fv then return false end
+  local x0, y0 = posOf(fv, mi)
+  if not x0 then return false end
+  local x = x0
+  local row = { "SpeedFlowVectors", "SpeedFlow" }
+  for i = 1, 6 do row[#row + 1] = "SpeedFlowMix" .. i end
+  for _, name in ipairs(row) do
+    local t = comp:FindTool(name)
+    if t then
+      x = x + STEP
+      fv:SetPos(t, x, y0)
+      local i = name:match("^SpeedFlowMix(%d)$")
+      local smp = i and comp:FindTool("SpeedFlowSample" .. i)
+      if smp then fv:SetPos(smp, x, y0 + BELOW) end
+    end
+  end
+  local rest = outside(mi)
+  if #rest == 1 and rest[1][1]:GetAttrs().TOOLS_RegID == "MediaOut" then
+    fv:SetPos(rest[1][1], x + STEP, y0)
+  else
+    -- Węzły użytkownika zachowują swój układ, tylko robią miejsce dla rzędu.
+    local right, first = {}, nil
+    for _, t in ipairs(RM.tools()) do
+      if not ours(t:GetAttrs().TOOLS_Name) then
+        local tx, ty = posOf(fv, t)
+        if tx and tx > x0 then
+          right[#right + 1] = { t, tx, ty }
+          first = math.min(first or tx, tx)
+        end
+      end
+    end
+    local d = first and x + STEP - first or 0
+    if d > 0 then for _, r in ipairs(right) do fv:SetPos(r[1], r[2] + d, r[3]) end end
+  end
+  comp:SetData("SpeedFlow.tidy", true)
+  return true
+end
 `;
 
 // samples: wartości y krzywej w równych odstępach x (0..1 na długości klipu).
@@ -179,25 +242,31 @@ local function animate(tool, name)
 end
 
 local rm = comp:FindTool("SpeedFlow")
+local built = false
 local hasBlur = comp:FindTool("SpeedFlowMix6") ~= nil
 if (not rm) or rm:GetAttrs().TOOLS_RegID ~= want or hasBlur ~= (blur > 0) then
   local keep = outside(mi)
+  local x, y = origin(mi)
+  built = true
   wipe()
   local src = mi
   if mode == "flow" then
-    src = RM.add("Dimension.OpticalFlow", "SpeedFlowVectors")
+    x = x + STEP
+    src = RM.add("Dimension.OpticalFlow", "SpeedFlowVectors", x, y)
     src:ConnectInput("Input", mi)
   end
-  rm = RM.add(want, "SpeedFlow")
+  x = x + STEP
+  rm = RM.add(want, "SpeedFlow", x, y)
   rm:ConnectInput("Input", src)
   animate(rm, "SpeedFlowTime")
   local tail = rm
   if blur > 0 then
     for i = 1, #OFF do
-      local smp = RM.add("TimeStretcher", "SpeedFlowSample" .. i)
+      x = x + STEP
+      local smp = RM.add("TimeStretcher", "SpeedFlowSample" .. i, x, y + BELOW)
       smp:ConnectInput("Input", mi)
       animate(smp, "SpeedFlowTime" .. i)
-      local mix = RM.add("Dissolve", "SpeedFlowMix" .. i)
+      local mix = RM.add("Dissolve", "SpeedFlowMix" .. i, x, y)
       mix:ConnectInput("Background", tail)
       mix:ConnectInput("Foreground", smp)
       mix.Mix = 1 / (i + 1)
@@ -206,6 +275,9 @@ if (not rm) or rm:GetAttrs().TOOLS_RegID ~= want or hasBlur ~= (blur > 0) then
   end
   for _, c in ipairs(keep) do c[1]:ConnectInput(c[2], tail) end
 end
+-- Ułożenie jest dodatkiem: jego błąd nie może zatrzymać rampy.
+if built then comp:SetData("SpeedFlow.tidy", nil) end
+if not comp:GetData("SpeedFlow.tidy") then pcall(tidy, mi) end
 rm.InterpolateBetweenFrames = (mode == "flow") and 2 or (mode == "blend") and 1 or 0
 
 local n = #S
@@ -248,10 +320,20 @@ if comp:FindTool("SpeedFlow") then
   local keep = mi and outside(mi) or {}
   wipe()
   for _, c in ipairs(keep) do c[1]:ConnectInput(c[2], mi) end
+  if mi then pcall(tidy, mi) end
 end
+comp:SetData("SpeedFlow.tidy", nil)
 comp:SetData("SpeedFlow.state", nil)
 return { cleared = true }
 `;
 }
 
-module.exports = { toLua, wrap, rampApply, rampClear, BLUR_OFFSETS };
+function rampTidy() {
+  return `${HELPERS}
+local mi = RM.byReg("MediaIn")
+if not (mi and comp:FindTool("SpeedFlow")) then error("Na tym klipie nie ma rampy SpeedFlow") end
+return { done = tidy(mi) }
+`;
+}
+
+module.exports = { toLua, wrap, rampApply, rampClear, rampTidy, BLUR_OFFSETS };

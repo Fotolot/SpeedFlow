@@ -124,6 +124,7 @@
     $('modeNote').textContent = NOTES[cur.mode];
     $('undo').disabled = !undo.length;
     $('remove').disabled = !applied;
+    $('tidy').disabled = !applied;
     $('apply').disabled = !media || applied;
     $('apply').textContent = applied ? 'Nałożono. Zmiany trafiają do klipu na żywo' : 'Nałóż na klip';
     for (const b of document.querySelectorAll('.card > button:first-child')) b.setAttribute('aria-pressed', String(b.dataset.id === cur.preset));
@@ -350,6 +351,15 @@
       savePrefs();
       renderPresets();
       message(added ? `Dodano presety: ${added}.` : 'Nie było w tym pliku nowych presetów.');
+    } catch (e) {
+      message(e.message, true);
+    }
+  });
+
+  $('tidy').addEventListener('click', async () => {
+    try {
+      await call(api.tidyNodes({ mediaId: media.id }));
+      message('Węzły ułożone w rzędzie.');
     } catch (e) {
       message(e.message, true);
     }

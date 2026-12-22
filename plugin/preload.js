@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('speedflow', {
   getContext: call('getContext'),
   applyRamp: call('applyRamp'),
   clearRamp: call('clearRamp'),
+  tidyNodes: call('tidyNodes'),
   setSpeed: call('setSpeed'),
   listClips: call('listClips'),
   exportPresets: call('exportPresets'),

@@ -340,6 +340,17 @@ class Bridge {
     return res;
   }
 
+  // Układa węzły w rzędzie. Fusion pozwala na to tylko przy otwartej kompozycji.
+  async tidyNodes({ mediaId }) {
+    const media = await this.find(mediaId);
+    if (!media || !media.isMedia) throw new Error('Tego klipu nie ma już na osi czasu');
+    const comp = (await media.obj.GetFusionCompCount()) ? await media.obj.GetFusionCompByIndex(1) : null;
+    if (!comp) throw new Error('Na tym klipie nie ma rampy SpeedFlow');
+    const res = await this.lua(comp, lua.rampTidy());
+    if (!res || !res.done) throw new Error('Otwórz ten klip na stronie Fusion i kliknij „Ułóż węzły” jeszcze raz');
+    return res;
+  }
+
 }
 
 module.exports = { Bridge };

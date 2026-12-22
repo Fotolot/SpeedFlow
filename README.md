@@ -1,3 +1,55 @@
 # SpeedFlow
 
-Gotowe style przyspieszania wideo dla DaVinci Resolve Studio.
+Gotowe style przyspieszania wideo dla **DaVinci Resolve Studio** (macOS i Windows).
+Wtyczka otwiera się w osobnym oknie i nakłada rampę na klip pod głowicą.
+
+## Instalacja
+
+**macOS:** wklej w Terminalu:
+
+```bash
+cd ~/Downloads && curl -L -o SpeedFlow.zip https://github.com/Fotolot/SpeedFlow/releases/latest/download/SpeedFlow.zip && unzip -oq SpeedFlow.zip && zsh SpeedFlow/install-mac.sh
+```
+
+**Windows:** pobierz [SpeedFlow.zip](https://github.com/Fotolot/SpeedFlow/releases/latest/download/SpeedFlow.zip),
+rozpakuj i uruchom `install-windows.bat`.
+
+Potem uruchom Resolve ponownie i wybierz **Workspace → Workflow Integrations → SpeedFlow**.
+
+## Użycie
+
+1. Przyspiesz klip na stronie Edit, np. do 600%, żeby pasował długością do muzyki.
+2. Ustaw głowicę na klipie, wybierz styl i kliknij **Nałóż na klip**.
+3. Zmieniaj krzywą i suwaki. Od tej chwili zmiany trafiają do klipu na żywo.
+
+Długość klipu na osi czasu się nie zmienia, zmienia się tylko prędkość w środku.
+
+- **Punkty:** przeciągnij, dwuklik dodaje, prawy klik usuwa. Uchwyt z klawiszem Alt/⌥ rusza się sam.
+- **Klatki pośrednie:** Optical Flow dorysowuje klatki, Mieszanie nakłada sąsiednie, Wyłączone daje najszybszy podgląd.
+- **Rozmycie ruchu:** uśrednia klatki z czasu otwarcia migawki, więc rośnie z prędkością.
+- **Beat Pulse:** dopasowuje zrywy do podanego tempa (BPM), licząc od początku klipu.
+- **Pasek pod wykresem:** fioletowy to wolno (do 110%), niebieski normalnie, żółty bardzo szybko (od 1500%), różowy wstecz.
+
+## Aktualizacje
+
+SpeedFlow sprawdza nowe wydania przy starcie. Gdy jakieś jest, w prawym górnym rogu
+pojawia się przycisk **Zaktualizuj**. Zapisane presety zostają.
+
+Żeby wydać nową wersję, podnieś numer w `plugin/package.json` i `plugin/manifest.xml`
+i scal zmianę do `main`. GitHub sam zrobi testy i wydanie.
+
+## Ograniczenia
+
+- Działa tylko w wersji Studio.
+- Dźwięk klipu nie przyspiesza razem z obrazem.
+- Gdy klip ma kilka wersji kompozycji Fusion, zmieniana jest pierwsza.
+
+## Dla programistów
+
+`npm test` (wymaga `luajit`) i `npm run build`. Skrypty Fusion są testowane na atrapie
+z `test/fusion-mock.lua`, nie w prawdziwym Resolve.
+
+## Podziękowania
+
+Komunikacja z Resolve i edytor krzywej pochodzą z projektu
+[Ramp Me](https://github.com/grozoww/ramp-me) (licencja MIT, zob. `plugin/NOTICE.txt`).

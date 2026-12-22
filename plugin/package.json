@@ -1,0 +1,7 @@
+{
+  "name": "speedflow",
+  "version": "1.0.0",
+  "description": "Gotowe style przyspieszania wideo dla DaVinci Resolve Studio",
+  "main": "main.js",
+  "private": true
+}

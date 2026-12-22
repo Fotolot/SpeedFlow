@@ -1,0 +1,32 @@
+# Testuje każdą zmianę. Gdy na main trafi nowy numer wersji, tworzy wydanie,
+# które aplikacja widzi jako aktualizację.
+name: Testy i wydanie
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get install -y luajit
+      - run: npm test
+      - run: npm run build
+      - run: cd dist && zip -qr SpeedFlow.zip SpeedFlow
+      - name: Wydanie
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="v$(node -p "require('./plugin/package.json').version")"
+          if gh release view "$v" >/dev/null 2>&1; then
+            echo "Wydanie $v już istnieje"
+          else
+            gh release create "$v" dist/SpeedFlow.zip dist/speedflow-update.json --target "$GITHUB_SHA" --title "SpeedFlow $v" --generate-notes
+          fi

@@ -1,0 +1,255 @@
+// Rozmowa z DaVinci Resolve przez Workflow Integration API.
+//
+// API nie pozwala ustawić krzywej prędkości, więc wszystko dzieje się w kompozycji
+// Fusion klipu. Jej czas biegnie w klatkach źródła, a prędkość ze strony Edit działa
+// po Fusion. Rampa rozkłada więc prędkość inaczej, a długość klipu się nie zmienia.
+
+const lua = require('./lua');
+const { tcToFrame } = require('./timecode');
+
+const ITEMS_TTL_MS = 1500;
+const GAP_RESCAN_MS = 600;
+const STATE_TTL_MS = 2000;
+const LUA_TIMEOUT_MS = 8000;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// The JS API throws where Python returns None (GetMediaPoolItem on an adjustment
+// clip, GetData on a key that was never set).
+const safe = async (fn) => {
+  try {
+    return await fn();
+  } catch {
+    return null;
+  }
+};
+
+const parseJson = (s) => {
+  if (typeof s !== 'string' || !s) return null;
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
+  }
+};
+
+class Bridge {
+  constructor(WI, pluginId) {
+    this.WI = WI;
+    this.pluginId = pluginId;
+    this.resolve = null;
+    this.queue = Promise.resolve();
+    this.seq = 0;
+    this.tl = null; // { id, obj, name, fps, df, items, itemsAt }
+    this.states = new Map(); // item id -> { at, ramp, hasComp }
+    this.meta = new Map(); // item id -> { name, isMedia, enabled }
+  }
+
+  // Runs Resolve calls one at a time so polling never interleaves with an apply.
+  exec(fn) {
+    const run = this.queue.then(fn);
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  async connect() {
+    if (this.resolve) return this.resolve;
+    if (!(await this.WI.Initialize(this.pluginId))) throw new Error('Brak połączenia z DaVinci Resolve');
+    this.resolve = await this.WI.GetResolve();
+    if (!this.resolve) throw new Error('Brak połączenia z DaVinci Resolve');
+    return this.resolve;
+  }
+
+  cleanup() {
+    this.resolve = null;
+    return this.WI.CleanUp();
+  }
+
+  // Runs Lua inside a comp and returns its result. Comp.Execute returns before
+  // the script finishes, so the script writes "<token>|ok|<json>" to comp data.
+  async lua(comp, body) {
+    const token = `t${++this.seq}x${Date.now()}`;
+    // Resolve skips a comp it still considers untouched (as AddFusionComp makes
+    // it), and edits made from inside the comp do not change that. Adding a tool
+    // through the API does; the Lua side deletes this loose router again.
+    await safe(() => comp.AddTool('PipeRouter', -32768, -32768));
+    try {
+      await comp.Execute(lua.wrap(token, body));
+    } catch (e) {
+      // Execute returns nothing and the bridge fails to parse that; the script still runs.
+      if (!/Unknown object type/.test(String(e))) throw e;
+    }
+    const t0 = Date.now();
+    for (let i = 0; ; i++) {
+      const io = await safe(() => comp.GetData('SpeedFlow.io'));
+      if (typeof io === 'string' && io.startsWith(`${token}|`)) {
+        const rest = io.slice(token.length + 1);
+        if (rest.startsWith('ok|')) return parseJson(rest.slice(3));
+        throw new Error(`Fusion: ${rest.slice(4)}`);
+      }
+      if (Date.now() - t0 > LUA_TIMEOUT_MS) throw new Error('Fusion nie odpowiedziało na czas');
+      await sleep(i < 20 ? 2 : 15);
+    }
+  }
+
+  async timeline() {
+    const r = await this.connect();
+    const project = await (await r.GetProjectManager()).GetCurrentProject();
+    if (!project) return null;
+    const tl = await project.GetCurrentTimeline();
+    if (!tl) return null;
+    const id = await tl.GetUniqueId();
+    if (!this.tl || this.tl.id !== id) {
+      const fps = parseFloat(await tl.GetSetting('timelineFrameRate')) || 24;
+      const df = String(await tl.GetSetting('timelineDropFrameTimecode')) === '1';
+      this.tl = { id, obj: tl, name: await tl.GetName(), fps, df, items: null, itemsAt: 0 };
+      this.states.clear();
+      this.meta.clear();
+    }
+    this.tl.obj = tl;
+    return this.tl;
+  }
+
+  // Video items of the current timeline. Each API call costs ~0.1 ms, so only
+  // id and position are read on every scan; name and type are kept per id.
+  // maxAge 0 forces a fresh scan.
+  async items(maxAge = ITEMS_TTL_MS) {
+    const t = this.tl;
+    if (t.items && Date.now() - t.itemsAt < maxAge) return t.items;
+    const tl = t.obj;
+    const count = await tl.GetTrackCount('video');
+    const list = [];
+    for (let track = 1; track <= count; track++) {
+      if (!(await tl.GetIsTrackEnabled('video', track))) continue;
+      for (const obj of (await tl.GetItemListInTrack('video', track)) || []) {
+        const id = await obj.GetUniqueId();
+        let meta = this.meta.get(id);
+        if (!meta) {
+          const mpi = await safe(() => obj.GetMediaPoolItem());
+          const type = mpi ? String(await safe(() => mpi.GetClipProperty('Type'))) : '';
+          meta = { name: await obj.GetName(), isMedia: Boolean(mpi) && !/^audio$/i.test(type), enabled: await obj.GetClipEnabled() };
+          this.meta.set(id, meta);
+        }
+        if (!meta.enabled) continue;
+        list.push({ obj, track, id, ...meta, start: await obj.GetStart(), end: await obj.GetEnd() });
+      }
+    }
+    t.items = list;
+    t.itemsAt = Date.now();
+    return list;
+  }
+
+  async readState(item, force = false) {
+    const cached = this.states.get(item.id);
+    if (!force && cached && Date.now() - cached.at < STATE_TTL_MS) return cached;
+    const state = { at: Date.now(), ramp: null, hasComp: false };
+    if ((await item.obj.GetFusionCompCount()) > 0) {
+      const comp = await item.obj.GetFusionCompByIndex(1);
+      if (comp) {
+        state.hasComp = true;
+        state.ramp = parseJson(await safe(() => comp.GetData('SpeedFlow.state')));
+      }
+    }
+    this.states.set(item.id, state);
+    return state;
+  }
+
+  // Base speed from the edit page, in percent of real time. The source times are
+  // those of the first and last frame shown, so they span duration - 1 frames.
+  async speedOf(item) {
+    try {
+      const startT = await item.obj.GetSourceStartTime();
+      const endT = await item.obj.GetSourceEndTime();
+      const dur = item.end - item.start;
+      if (dur > 1 && endT > startT) {
+        const raw = ((endT - startT) * this.tl.fps * 100) / (dur - 1);
+        // The source times land a fraction of a frame off; 601.3% is really 600%.
+        const round5 = Math.round(raw / 5) * 5;
+        return Math.abs(raw - round5) <= Math.max(1, raw * 0.004) ? round5 : Math.round(raw);
+      }
+    } catch {
+      // Older Resolve versions lack the time getters.
+    }
+    return null;
+  }
+
+  // Snapshot of what is under the playhead, safe to send to the window.
+  async context() {
+    const t = await this.timeline();
+    if (!t) {
+      return { status: 'noTimeline' };
+    }
+    const frame = tcToFrame(await t.obj.GetCurrentTimecode(), t.fps, t.df);
+    let items = await this.items();
+    const at = (list) => list.filter((i) => i.start <= frame && frame < i.end).sort((a, b) => b.track - a.track);
+    let here = at(items);
+    // The cache may be stale after an edit; look again before saying "nothing
+    // here", but not on every poll while the playhead sits in a gap.
+    if (!here.length) {
+      items = await this.items(GAP_RESCAN_MS);
+      here = at(items);
+    }
+    const media = here.find((i) => i.isMedia) || null;
+
+    const ctx = { status: 'ok', timeline: { name: t.name, fps: t.fps }, frame, media: null };
+    if (media) {
+      const state = await this.readState(media);
+      ctx.media = {
+        id: media.id,
+        name: media.name,
+        track: media.track,
+        start: media.start,
+        end: media.end,
+        speed: await this.speedOf(media),
+        ramp: state.ramp,
+      };
+    }
+    return ctx;
+  }
+
+  // Edits name their target by id: the playhead may have moved on by the time
+  // a queued edit runs, and it must still land on the clip it was made for.
+  async find(id) {
+    if (!this.tl) await this.timeline();
+    if (!this.tl) return null;
+    const hit = (await this.items()).find((i) => i.id === id);
+    return hit || (await this.items(0)).find((i) => i.id === id) || null;
+  }
+
+  async ensureComp(item) {
+    if ((await item.obj.GetFusionCompCount()) === 0) {
+      if (!(await item.obj.AddFusionComp())) throw new Error(`Nie udało się dodać kompozycji Fusion do klipu ${item.name}`);
+    }
+    const comp = await item.obj.GetFusionCompByIndex(1);
+    if (!comp) throw new Error(`Nie udało się otworzyć kompozycji Fusion klipu ${item.name}`);
+    return comp;
+  }
+
+  async applyRamp({ mediaId, state, samples, mode, blur }) {
+    const media = await this.find(mediaId);
+    if (!media || !media.isMedia) throw new Error('Tego klipu nie ma już na osi czasu');
+    const comp = await this.ensureComp(media);
+    const res = await this.lua(comp, lua.rampApply({ samples, mode, blur, duration: media.end - media.start, state: JSON.stringify(state) }));
+    // Resolve resamples the comp output to the edit-page speed; nearest keeps
+    // the comp's frames exact instead of blending them a second time.
+    await media.obj.SetProperty('RetimeProcess', 1);
+    const cached = await this.readState(media);
+    cached.ramp = state;
+    cached.hasComp = true;
+    return res;
+  }
+
+  async clearRamp({ mediaId }) {
+    const media = await this.find(mediaId);
+    if (!media || !media.isMedia) throw new Error('Tego klipu nie ma już na osi czasu');
+    if ((await media.obj.GetFusionCompCount()) === 0) return { empty: true };
+    const comp = await media.obj.GetFusionCompByIndex(1);
+    const res = await this.lua(comp, lua.rampClear());
+    const cached = await this.readState(media);
+    cached.ramp = null;
+    return res;
+  }
+
+}
+
+module.exports = { Bridge };

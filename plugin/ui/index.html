@@ -29,7 +29,7 @@
   </form>
   <section id="editor">
     <div class="graph">
-      <div class="top"><h2 id="name">Linear</h2><span id="speed"></span></div>
+      <div class="top"><h2 id="name">Linear</h2><label class="pin"><input type="checkbox" id="align"> Dopasuj do markerów</label><span id="speed"></span></div>
       <canvas id="graph" aria-label="Krzywa czasu klipu"></canvas>
       <p>Przeciągaj punkty i uchwyty. Dwuklik dodaje punkt, prawy klik go usuwa.</p>
     </div>
@@ -50,20 +50,38 @@
     <span id="modeNote"></span>
     <button type="button" id="undo" aria-label="Cofnij" title="Cofnij">Cofnij</button>
     <button type="button" id="reverse" aria-pressed="false">Odwróć</button>
-    <button type="button" id="save">Zapisz preset</button>
+    <button type="button" id="save">Presety</button>
     <button type="button" id="remove">Usuń rampę</button>
   </section>
   <form id="saveForm" hidden>
     <label for="presetName">Nazwa presetu</label>
     <input id="presetName" maxlength="40" autocomplete="off">
-    <button type="submit">Zapisz</button>
-    <button type="button" id="cancelSave">Anuluj</button>
+    <button type="submit">Zapisz jako preset</button>
+    <button type="button" id="importPresets">Importuj</button>
+    <button type="button" id="exportPresets">Eksportuj</button>
+    <button type="button" id="cancelSave">Zamknij</button>
   </form>
+  <div role="group" aria-label="Kategorie stylów" id="groups"></div>
   <section id="presets" aria-label="Style"></section>
 </main>
 <footer>
   <p id="message" role="status"></p>
-  <button type="button" id="apply">Nałóż na klip</button>
+  <form id="batch" hidden>
+    <label for="scope">Klipy</label>
+    <select id="scope">
+      <option value="track">wszystkie na tej ścieżce</option>
+      <option value="after">od tego klipu do końca ścieżki</option>
+      <option value="marks">na tej ścieżce między In i Out</option>
+    </select>
+    <label class="pin"><input type="checkbox" id="replace"> Zastąp istniejące rampy</label>
+    <button type="submit" id="batchApply">Nałóż na te klipy</button>
+    <button type="button" id="batchClear">Usuń z nich rampy</button>
+    <button type="button" id="batchStop" hidden>Przerwij</button>
+  </form>
+  <div class="applyRow">
+    <button type="button" id="apply">Nałóż na klip</button>
+    <button type="button" id="many" aria-expanded="false">Wiele klipów</button>
+  </div>
 </footer>
 <script src="curve.js"></script>
 <script src="graph.js"></script>

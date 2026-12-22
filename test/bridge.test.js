@@ -28,6 +28,7 @@ function setup({ api = true, room = Infinity, refuse = false } = {}) {
   const tl = {
     GetUniqueId: () => 't', GetName: () => 'T', GetTrackCount: () => 1, GetIsTrackEnabled: () => true,
     GetSetting: (k) => (k === 'timelineFrameRate' ? '25' : '0'), GetItemListInTrack: () => [obj],
+    GetStartFrame: () => 90000, GetMarkers: () => ({ 50: {}, 5000: {} }), GetMarkInOut: () => c.marks,
     GetCurrentTimecode: () => c.tc, SetCurrentTimecode: (v) => { c.tc = v; return true; },
   };
   const resolve = { GetProjectManager: () => ({ GetCurrentProject: () => ({ GetCurrentTimeline: () => tl }) }) };
@@ -74,4 +75,18 @@ test('frameToTc odwraca tcToFrame', () => {
   for (const [fps, df] of [[24, false], [25, false], [29.97, true], [59.94, true], [23.976, false]]) {
     for (let f = 0; f < 200000; f += 7) assert.equal(tcToFrame(frameToTc(f, fps, df), fps, df), f, `${fps} ${f}`);
   }
+});
+
+test('markery i zakres In/Out liczą się od początku osi czasu', async () => {
+  const { b, c } = setup();
+  assert.deepEqual((await b.context()).media.markers, [90050]);
+  const names = async (scope) => (await b.listClips({ mediaId: 'id1', scope })).map((i) => i.name);
+  assert.deepEqual(await names('track'), ['a.mov']);
+  await assert.rejects(b.listClips({ mediaId: 'id1', scope: 'marks' }), /In i Out/);
+  c.marks = { video: { in: 100, out: 200 } };
+  assert.deepEqual(await names('marks'), ['a.mov']);
+  c.marks = { video: { in: 700, out: 800 } };
+  assert.deepEqual(await names('marks'), []);
+  c.marks = { video: { in: 90100, out: 90200 } };
+  assert.deepEqual(await names('marks'), ['a.mov']);
 });

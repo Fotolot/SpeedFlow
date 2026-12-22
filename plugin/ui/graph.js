@@ -35,6 +35,7 @@
       this.anchors = C.linear();
       this.ys = C.sample(this.anchors);
       this.base = null;
+      this.markers = [];
       this.sel = -1;
       this.drag = null;
       this.hoverX = null;
@@ -59,6 +60,11 @@
 
     setBaseSpeed(base) {
       this.base = base;
+      this.draw();
+    }
+
+    setMarkers(xs) {
+      this.markers = xs;
       this.draw();
     }
 
@@ -271,6 +277,22 @@
       g.font = '600 12px -apple-system, "Segoe UI", sans-serif';
       g.fillText('Ostatnia klatka źródła', r.x, r.y - 9);
       g.fillText('Pierwsza klatka źródła', r.x, r.y + r.h + 17);
+
+      // Markery osi czasu
+      g.fillStyle = '#ffffff';
+      g.strokeStyle = 'rgba(255,255,255,0.45)';
+      for (const m of this.markers) {
+        const x = r.x + m * r.w;
+        g.beginPath();
+        g.moveTo(x, r.y);
+        g.lineTo(x, r.y + r.h);
+        g.stroke();
+        g.beginPath();
+        g.moveTo(x - 5, r.y - 8);
+        g.lineTo(x + 5, r.y - 8);
+        g.lineTo(x, r.y);
+        g.fill();
+      }
 
       // Speed strip along the bottom edge
       const ys = this.ys;

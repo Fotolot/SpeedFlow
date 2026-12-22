@@ -1,6 +1,6 @@
 // SpeedFlow: gotowe style przyspieszania dla DaVinci Resolve Studio.
 // Proces główny Electrona; Resolve uruchamia go z Workspace > Workflow Integrations.
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const WI = require('./WorkflowIntegration.node');
@@ -98,6 +98,22 @@ ipcMain.handle('speedflow:applyRamp', (_e, p) => latest(`ramp:${p.mediaId}`, () 
 ipcMain.handle('speedflow:clearRamp', (_e, p) => latest(`ramp:${p.mediaId}`, () => bridge.clearRamp(p)));
 
 handle('speedflow:setSpeed', (p) => bridge.exec(() => bridge.setSpeed(p)));
+handle('speedflow:listClips', (p) => bridge.exec(() => bridge.listClips(p)));
+
+const FILTERS = [{ name: 'Presety SpeedFlow', extensions: ['json'] }];
+handle('speedflow:exportPresets', async () => {
+  const { canceled, filePath } = await dialog.showSaveDialog(win, { defaultPath: 'SpeedFlow-presety.json', filters: FILTERS });
+  if (canceled || !filePath) return null;
+  const { presets } = store.load();
+  fs.writeFileSync(filePath, store.pack(presets));
+  return presets.length;
+});
+handle('speedflow:importPresets', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: FILTERS });
+  if (canceled || !filePaths.length) return null;
+  if (fs.statSync(filePaths[0]).size > 2e6) throw new Error('To nie jest plik presetów SpeedFlow');
+  return store.unpack(fs.readFileSync(filePaths[0], 'utf8'));
+});
 handle('speedflow:checkUpdate', () => update.check(version));
 handle('speedflow:installUpdate', () => update.install(__dirname, version));
 handle('speedflow:quit', () => { if (win) win.close(); });
@@ -107,7 +123,7 @@ function createWindow() {
     width: 1120,
     height: 900,
     minWidth: 920,
-    minHeight: 700,
+    minHeight: 740,
     title: 'SpeedFlow',
     icon: ICON,
     backgroundColor: '#0f1216',

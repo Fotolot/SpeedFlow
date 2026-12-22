@@ -62,7 +62,120 @@
     { id: 'flash-in', name: 'Flash In', anchors: fromSlopes([[0, 0, 4.5], [0.12, 0.54, 4.5], [0.22, 0.7792, 0.2831], [1, 1, 0.2831]]) },
     { id: 'flash-out', name: 'Flash Out', anchors: fromSlopes([[0, 0, 0.2831], [0.78, 0.2208, 0.2831], [0.88, 0.46, 4.5], [1, 1, 4.5]]) },
     { id: 'beat-pulse', name: 'Beat Pulse', anchors: beatPulse(4) },
+    { id: 'soft-start', name: 'Soft Start', anchors: steps([[0.1, 0.25], [1.3, 0.75]], 0.9) },
+    { id: 'soft-stop', name: 'Soft Stop', anchors: steps([[1.3, 0.75], [0.1, 0.25]], 0.9) },
+    { id: 'hero', name: 'Hero', anchors: steps([[3, 0.25], [0.25, 0.5], [3, 0.25]], 0.9) },
+    { id: 'slow-early', name: 'Slow Early', anchors: steps([[3, 0.12], [0.25, 0.35], [1.6, 0.53]], 0.7) },
+    { id: 'slow-late', name: 'Slow Late', anchors: steps([[1.6, 0.53], [0.25, 0.35], [3, 0.12]], 0.7) },
+    { id: 'montage', name: 'Montage', anchors: steps([[3, 0.16], [0.35, 0.22], [3, 0.24], [0.35, 0.22], [3, 0.16]], 0.8) },
+    { id: 'freeze-start', name: 'Freeze Start', anchors: steps([[0, 0.2], [1, 0.8]], 0.4) },
+    { id: 'freeze-end', name: 'Freeze End', anchors: steps([[1, 0.8], [0, 0.2]], 0.4) },
+    { id: 'flash-in-out', name: 'Flash In-Out', anchors: steps([[5, 0.1], [0.5, 0.8], [5, 0.1]], 0.6) },
+    { id: 'double-cut', name: 'Double Cut', anchors: steps([[0.6, 0.27], [5, 0.08], [0.6, 0.3], [5, 0.08], [0.6, 0.27]], 0.5) },
+    { id: 'whip', name: 'Whip', anchors: steps([[0.6, 0.6], [6, 0.14], [0.6, 0.26]], 0.6) },
+    { id: 'heartbeat', name: 'Heartbeat', anchors: steps(repeat(2, [[4, 0.06], [0.5, 0.06], [4, 0.06], [0.4, 0.32]]), 0.4) },
+    { id: 'stutter', name: 'Stutter', anchors: steps(repeat(8, [[2.5, 0.08], [0, 0.045]]), 0.3) },
+    { id: 'stop-go', name: 'Stop & Go', anchors: steps(repeat(4, [[2, 0.125], [0, 0.125]]), 0.5) },
+    { id: 'rewind', name: 'Rewind', anchors: steps([[1, 0.5], [-3, 0.15], [1.2, 0.35]], 0.5) },
+    { id: 'scratch', name: 'Scratch', anchors: steps([[1.4, 0.3], [-3, 0.06], [3, 0.06], [-3, 0.06], [3, 0.06], [1, 0.46]], 0.6) },
+    { id: 'reverse', name: 'Reverse', anchors: fromSlopes([[0, 1, -1], [1, 0, -1]]) },
+    { id: 'boomerang-2', name: 'Boomerang x2', anchors: steps(repeat(2, [[1, 0.25], [-1, 0.25]]), 0.5) },
   ];
+
+  // group: zakładka w oknie. key: chwila, która trafia na marker.
+  // lift: razem z chwilą przesuwa się klatka źródła, więc prędkości zostają podobne.
+  // each: styl trafia na każdy marker, nie tylko na pierwszy.
+  const TRAITS = {
+    base: { 'linear': {}, 'fast-slow-fast': { key: 0.5, lift: true }, 'slow-fast-slow': { key: 0.5, lift: true }, 'speed-up': {}, 'slow-down': {}, 'soft-start': {}, 'soft-stop': {} },
+    slow: { 'hero': { key: 0.5, lift: true }, 'bullet': { key: 0.5, lift: true }, 'slow-early': { key: 0.295 }, 'slow-late': { key: 0.705 }, 'montage': {}, 'freeze-hit': { key: 0.42, lift: true }, 'freeze-start': {}, 'freeze-end': { key: 0.8 } },
+    push: { 'mid-push': { each: 'push' }, '2-push': { each: 'push' }, '3-push': { each: 'push' }, 'jump-cut': { key: 0.5, lift: true }, 'double-cut': {}, 'whip': { key: 0.67 }, 'flash-in': { key: 0.22 }, 'flash-out': { key: 0.78 }, 'flash-in-out': {} },
+    beat: { 'beat-pulse': { each: 'beat' }, 'heartbeat': {}, 'stutter': {}, 'stop-go': {} },
+    back: { 'reverse': {}, 'mid-reverse': { key: 0.33 }, 'rewind': { key: 0.5 }, 'scratch': { key: 0.3 }, 'boomerang-l': { key: 0.3 }, 'boomerang': { key: 0.5 }, 'boomerang-r': { key: 0.7 }, 'boomerang-2': {} },
+  };
+  for (const [group, list] of Object.entries(TRAITS)) {
+    for (const [id, traits] of Object.entries(list)) Object.assign(PRESETS.find((p) => p.id === id), { group, ...traits });
+  }
+  const ORDER = Object.values(TRAITS).flatMap((list) => Object.keys(list));
+  PRESETS.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
+
+  function repeat(n, list) {
+    return Array.from({ length: n }, () => list).flat();
+  }
+
+  // Odcinki [prędkość, szerokość] połączone przejściami. soft (0..1) to część
+  // krótszego odcinka zajęta przez przejście. Wynik wypełnia cały zakres źródła.
+  function steps(segs, soft) {
+    const total = segs.reduce((a, s) => a + s[1], 0);
+    const rows = [[0, 0, segs[0][0]]];
+    let x = 0;
+    let y = 0;
+    let used = 0; // połowa poprzedniego przejścia
+    segs.forEach(([v, width], i) => {
+      const w = width / total;
+      const next = segs[i + 1];
+      const t = next ? (soft * Math.min(w, next[1] / total)) / 2 : 0;
+      y += v * (w - used - t);
+      x += w;
+      rows.push([next ? x - t : 1, y, v]);
+      if (next) {
+        // Zmiana kierunku: osobny punkt tam, gdzie prędkość spada do zera.
+        if (v * next[0] < 0) {
+          const turn = (v / (v - next[0])) * 2 * t;
+          rows.push([x - t + turn, y + (v * turn) / 2, 0]);
+        }
+        y += (v + next[0]) * t;
+        rows.push([x + t, y, next[0]]);
+      }
+      used = t;
+    });
+    const ys = rows.map((r) => r[1]);
+    const lo = Math.min(...ys);
+    const k = 1 / (Math.max(...ys) - lo);
+    return fromSlopes(rows.map(([rx, ry, s]) => [rx, (ry - lo) * k, s * k]));
+  }
+
+  // Markery (0..1), których można użyć: nie przy samych brzegach i nie za gęsto.
+  function usableMarkers(xs) {
+    const out = [];
+    for (const x of [...(xs || [])].sort((a, b) => a - b)) {
+      if (x < 0.03 || x > 0.97 || (out.length && x - out[out.length - 1] < 0.03)) continue;
+      if (out.length < 40) out.push(x);
+    }
+    return out;
+  }
+
+  const canAlign = (preset) => Boolean(preset && (preset.each || preset.key));
+
+  // Przesuwa styl tak, żeby jego najważniejsza chwila wypadła na markerze.
+  function alignTo(preset, markers) {
+    const xs = usableMarkers(markers);
+    if (!xs.length || !canAlign(preset)) return clone(preset.anchors);
+    if (preset.each === 'beat') return fromSlopes([[0, 0, 0.2, 3], ...xs.map((x) => [x, x, 0.2, 3]), [1, 1, 0.2]]);
+    if (preset.each === 'push') {
+      return fromSlopes([[0, 0, 0.2, 0.2, 1, 1.2], ...xs.map((x) => [x, x, 3.5, 3.5, 0.4]), [1, 1, 0.2, 0.2, 1.2]]);
+    }
+    const { key } = preset;
+    const target = xs[0];
+    let list = clone(preset.anchors);
+    if (!list.some((a) => Math.abs(a.x - key) < 1e-6)) list = insertAnchor(list, key, sample(list)).anchors;
+    const mid = list.reduce((best, a) => (Math.abs(a.x - key) < Math.abs(best.x - key) ? a : best));
+    const y0 = mid.y;
+    const yt = preset.lift ? clamp(y0 + target - key, 0, 1) : y0;
+    const lx = target / key;
+    const rx = (1 - target) / (1 - key);
+    const ly = y0 > 0 ? yt / y0 : 1;
+    const ry = y0 < 1 ? (1 - yt) / (1 - y0) : 1;
+    return normalize(list.map((a) => {
+      const left = a.x < key - 1e-6;
+      const right = a.x > key + 1e-6;
+      return anchor(
+        left ? a.x * lx : right ? 1 - (1 - a.x) * rx : target,
+        left ? a.y * ly : right ? 1 - (1 - a.y) * ry : yt,
+        a.ix * (right ? rx : lx), a.iy * (right ? ry : ly),
+        a.ox * (left ? lx : rx), a.oy * (left ? ly : ry),
+      );
+    }));
+  }
 
   // Zryw na każde uderzenie, potem zwolnienie. beats może być ułamkiem:
   // ostatnie uderzenie jest wtedy krótsze.
@@ -282,6 +395,9 @@
     reverse,
     reshape,
     beatPulse,
+    alignTo,
+    canAlign,
+    usableMarkers,
     insertAnchor,
     removeAnchor,
     same,

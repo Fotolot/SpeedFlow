@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+<title>SpeedFlow</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>SpeedFlow</h1>
+  <span id="clip">Łączę z DaVinci Resolve…</span>
+  <label class="pin"><input type="checkbox" id="pinned"> Zawsze na wierzchu</label>
+  <button type="button" id="update" class="link">Sprawdź aktualizacje</button>
+</header>
+<main>
+  <section id="editor">
+    <div class="graph">
+      <div class="top"><h2 id="name">Linear</h2><span id="speed"></span></div>
+      <canvas id="graph" aria-label="Krzywa czasu klipu"></canvas>
+      <p>Przeciągaj punkty i uchwyty. Dwuklik dodaje punkt, prawy klik go usuwa.</p>
+    </div>
+    <div id="sliders">
+      <div><label for="fast">Szybka część</label><output id="fastOut"></output><input id="fast" type="range" min="0.2" max="3" step="0.1"></div>
+      <div><label for="slow">Wolna część</label><output id="slowOut"></output><input id="slow" type="range" min="0" max="3" step="0.1"></div>
+      <div><label for="smooth">Płynność</label><output id="smoothOut"></output><input id="smooth" type="range" min="0" max="1" step="0.05"></div>
+      <div><label for="blur">Rozmycie ruchu</label><output id="blurOut"></output><input id="blur" type="range" min="0" max="100" step="5"></div>
+      <div id="bpmRow" hidden><label for="bpm">Tempo muzyki (BPM)</label><input id="bpm" type="number" min="30" max="300" step="1"></div>
+    </div>
+  </section>
+  <section id="tools">
+    <div role="group" aria-label="Klatki pośrednie" id="modes">
+      <button type="button" data-mode="off">Wyłączone</button>
+      <button type="button" data-mode="blend">Mieszanie</button>
+      <button type="button" data-mode="flow">Optical Flow</button>
+    </div>
+    <span id="modeNote"></span>
+    <button type="button" id="undo" aria-label="Cofnij" title="Cofnij">Cofnij</button>
+    <button type="button" id="reverse" aria-pressed="false">Odwróć</button>
+    <button type="button" id="save">Zapisz preset</button>
+    <button type="button" id="remove">Usuń rampę</button>
+  </section>
+  <form id="saveForm" hidden>
+    <label for="presetName">Nazwa presetu</label>
+    <input id="presetName" maxlength="40" autocomplete="off">
+    <button type="submit">Zapisz</button>
+    <button type="button" id="cancelSave">Anuluj</button>
+  </form>
+  <section id="presets" aria-label="Style"></section>
+</main>
+<footer>
+  <p id="message" role="status"></p>
+  <button type="button" id="apply">Nałóż na klip</button>
+</footer>
+<script src="curve.js"></script>
+<script src="graph.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

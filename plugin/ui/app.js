@@ -530,6 +530,10 @@
     prefs.ripple = $('ripple').checked;
     savePrefs();
   });
+  $('autostart').addEventListener('change', () => {
+    prefs.autostart = $('autostart').checked;
+    savePrefs();
+  });
   $('pinned').addEventListener('change', () => {
     prefs.pinned = $('pinned').checked;
     savePrefs();
@@ -578,6 +582,7 @@
     }
     cur.mode = prefs.mode;
     $('pinned').checked = prefs.pinned;
+    $('autostart').checked = prefs.autostart;
     $('ripple').checked = prefs.ripple;
     $('full').checked = prefs.full;
     $('bpm').value = prefs.bpm;

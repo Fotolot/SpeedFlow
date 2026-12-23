@@ -31,6 +31,7 @@ Długość klipu zmienia tylko **Prędkość klipu**. Style zmieniają prędkoś
 - **Dopasuj do markerów:** najważniejsza chwila stylu trafia na pierwszy marker osi czasu na klipie. Push i Beat Pulse trafiają na każdy marker. Style bez jednej takiej chwili (np. Linear, Montage) nie mają tej opcji.
 - **Wiele klipów:** nakłada styl na całą ścieżkę, na klipy od bieżącego do końca albo między In i Out. Klipy z rampą są pomijane, chyba że zaznaczysz „Zastąp istniejące rampy”.
 - **Ułóż węzły:** ustawia węzły SpeedFlow w rzędzie między MediaIn a MediaOut. Działa, gdy klip jest otwarty na stronie Fusion.
+- **Otwieraj z Resolve:** domyślnie wyłączone, więc SpeedFlow otwiera się tylko z menu Workspace.
 - **Presety:** zapis, eksport do pliku i import na innym komputerze.
 - **Punkty:** przeciągnij, dwuklik dodaje, prawy klik usuwa. Uchwyt z klawiszem Alt/⌥ rusza się sam.
 - **Klatki pośrednie:** Optical Flow dorysowuje klatki, Mieszanie nakłada sąsiednie, Wyłączone daje najszybszy podgląd.

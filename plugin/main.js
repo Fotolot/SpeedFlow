@@ -6,6 +6,7 @@ const path = require('path');
 const WI = require('./WorkflowIntegration.node');
 const { Bridge } = require('./lib/bridge');
 const store = require('./lib/store');
+const autostart = require('./lib/autostart');
 const update = require('./lib/update');
 const { version } = require('./package.json');
 
@@ -29,6 +30,7 @@ process.on('unhandledRejection', (e) => logError('unhandled', e));
 const bridge = new Bridge(WI, PLUGIN_ID);
 let win = null;
 let lastSent = '';
+let resolveQuits = false;
 
 function publish(ctx) {
   const json = JSON.stringify(ctx);
@@ -140,17 +142,25 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
   setPinned(store.load().pinned);
   win.on('closed', () => {
+    if (!resolveQuits) autostart.closedByUser();
     win = null;
   });
 }
 
 app.whenReady().then(async () => {
+  if (!(await autostart.begin(store.load().autostart))) {
+    app.quit();
+    return;
+  }
   // Resolve runs plugins in a shared Electron app, so the Dock would show
   // Electron's icon. The window icon above only matters on Windows.
   if (app.dock) app.dock.setIcon(ICON);
   try {
     await bridge.connect();
-    WI.RegisterCallback('ResolveQuit', () => app.quit());
+    WI.RegisterCallback('ResolveQuit', () => {
+      resolveQuits = true;
+      app.quit();
+    });
   } catch (e) {
     // The window shows the error from the first poll.
   }
